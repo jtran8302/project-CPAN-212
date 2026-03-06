@@ -1,4 +1,16 @@
 {
+<<<<<<< HEAD
+  "name": "condo-maintenance-backend",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "node src/server.js",
+    "seed": "node src/seed.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.6",
+=======
   "name": "cpan212",
   "version": "1.0.0",
   "description": "",
@@ -21,6 +33,7 @@
   "dependencies": {
     "body-parser": "^2.2.2",
     "dotenv": "^17.3.1",
+>>>>>>> origin/main
     "express": "^5.2.1"
   }
 }
