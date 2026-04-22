@@ -57,10 +57,10 @@ You should see `{ "status": "ok" }`.
 
 - Quang Hung Tran — User schema + bcrypt password hashing + JWT login/register + auth middleware (kicks off first, push early so others can protect their routes)
 - Christian Kiyimba — MongoDB connection setup + .env config + centralized error handler middleware
-- [name] — WorkOrder schema + controller + business rules (status transitions, assignment requirements, completedAt on DONE) + routes
-- [name] — Building schema + controller + routes
-- [name] — Unit schema + controller + routes
-- [name] — Category schema + controller + routes + Announcement schema + controller + routes
+- Silas Kajinaki — WorkOrder schema + controller + business rules (status transitions, assignment requirements, completedAt on DONE) + routes
+- Jayden Clark — Building schema + controller + routes
+- Denzel Mbaki — Unit schema + controller + routes
+- Vishal — Category schema + controller + routes + Announcement schema + controller + routes
 
 # Business Rules (enforced in service/controller layer)
 
