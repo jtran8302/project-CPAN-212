@@ -1,0 +1,84 @@
+services:
+  nginx:
+    build:
+      context: ./infrastructure/nginx
+      dockerfile: Dockerfile
+    container_name: condo-nginx
+    ports:
+      - "80:80"
+    depends_on:
+      - frontend
+      - backend
+      - keycloak
+    networks:
+      - condo-net
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: condo-frontend
+    expose:
+      - "80"
+    depends_on:
+      - backend
+    networks:
+      - condo-net
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: condo-backend
+    environment:
+      PORT: 3000
+      MONGO_URI: mongodb://mongodb:27017/condo-maintenance
+      JWT_SECRET: ${JWT_SECRET:-condo_dev_secret_change_in_prod}
+      KEYCLOAK_BASE_URL: http://nginx/keycloak
+      KEYCLOAK_REALM: condo-maintenance
+      KEYCLOAK_CLIENT_ID: condo-backend
+      KEYCLOAK_CLIENT_SECRET: ${KEYCLOAK_CLIENT_SECRET:-}
+    expose:
+      - "3000"
+    depends_on:
+      - mongodb
+      - keycloak
+    networks:
+      - condo-net
+
+  mongodb:
+    image: mongo:7.0
+    container_name: condo-mongodb
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_DATABASE: condo-maintenance
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - condo-net
+
+  keycloak:
+    build:
+      context: ./infrastructure/keycloak
+      dockerfile: Dockerfile
+    container_name: condo-keycloak
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin123
+      KC_HTTP_ENABLED: "true"
+      KC_PROXY_HEADERS: xforwarded
+      KC_HOSTNAME_STRICT: "false"
+      KC_HTTP_RELATIVE_PATH: /keycloak
+    expose:
+      - "8080"
+    networks:
+      - condo-net
+
+volumes:
+  mongodb_data:
+
+networks:
+  condo-net:
+    driver: bridge
