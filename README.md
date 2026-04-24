@@ -49,6 +49,14 @@ docker compose up --build
 # Keycloak admin at http://localhost/keycloak (admin / admin123)
 ```
 
+## Testing Accounts
+- Resident [alice@example.com] password123
+- Resident [david@example.com] password123
+- Manager [bob@example.com] password123
+- Manager [sarah@example.com] password123
+- Technician [carol@example.com] password123
+- Technician [mike@example.com] password123
+
 ## How To Run (Local Development)
 
 ```bash

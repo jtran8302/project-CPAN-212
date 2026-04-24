@@ -1,131 +1,80 @@
-import { randomUUID } from "crypto";
-import { PATHS } from "../config.js";
-import { readData, writeData } from "../utils/fileStore.js";
+import mongoose from 'mongoose';
 
-async function loadUnits() {
-  return await readData(PATHS.UNITS);
-}
+const Unit = mongoose.models.Unit || mongoose.model('Unit', new mongoose.Schema({
+    unitNumber: String,
+    buildingId: mongoose.Schema.Types.ObjectId,
+    floor: { type: Number, default: null },
+    residentId: { type: mongoose.Schema.Types.ObjectId, default: null },
+    createdAt: { type: Date, default: Date.now }
+}));
 
-async function saveUnits(units) {
-  await writeData(PATHS.UNITS, units);
-}
+const WorkOrder = mongoose.models.WorkOrder || mongoose.model('WorkOrder', new mongoose.Schema({ unitId: mongoose.Schema.Types.ObjectId }));
 
 export async function getAllUnits(req, res, next) {
-  try {
-    let units = await loadUnits();
-    const { buildingId } = req.query;
-    if (buildingId) {
-      units = units.filter((u) => u.buildingId === buildingId);
-    }
-    res.json(units);
-  } catch (err) {
-    next(err);
-  }
+    try {
+        const filter = {};
+        if (req.query.buildingId) filter.buildingId = req.query.buildingId;
+        const units = await Unit.find(filter);
+        res.json(units);
+    } catch (err) { next(err); }
 }
 
 export async function getUnitById(req, res, next) {
-  try {
-    const units = await loadUnits();
-    const unit = units.find((u) => u.id === req.params.id);
-    if (!unit) return res.status(404).json({ error: "Unit not found" });
-    res.json(unit);
-  } catch (err) {
-    next(err);
-  }
+    try {
+        const unit = await Unit.findById(req.params.id);
+        if (!unit) return res.status(404).json({ error: 'Unit not found' });
+        res.json(unit);
+    } catch (err) { next(err); }
 }
 
 export async function createUnit(req, res, next) {
-  try {
-    const { unitNumber, buildingId, floor = null, residentId = null } = req.body;
-    if (!unitNumber || !buildingId) {
-      return res
-        .status(400)
-        .json({ error: "unitNumber and buildingId are required" });
-    }
+    try {
+        const { unitNumber, buildingId, floor = null, residentId = null } = req.body;
+        if (!unitNumber || !buildingId) {
+            return res.status(400).json({ error: 'unitNumber and buildingId are required' });
+        }
+        const dup = await Unit.findOne({ buildingId, unitNumber });
+        if (dup) return res.status(409).json({ error: 'Unit number already exists in this building' });
 
-    const units = await loadUnits();
-    const dup = units.find(
-      (u) => u.buildingId === buildingId && u.unitNumber === unitNumber
-    );
-    if (dup) {
-      return res
-        .status(409)
-        .json({ error: "Unit number already exists in this building" });
-    }
-
-    const newUnit = {
-      id: randomUUID(),
-      unitNumber,
-      buildingId,
-      floor,
-      residentId,
-      createdAt: new Date().toISOString(),
-    };
-
-    units.push(newUnit);
-    await saveUnits(units);
-
-    res.status(201).json(newUnit);
-  } catch (err) {
-    next(err);
-  }
+        const unit = await Unit.create({ unitNumber, buildingId, floor, residentId });
+        res.status(201).json(unit);
+    } catch (err) { next(err); }
 }
 
 export async function updateUnit(req, res, next) {
-  try {
-    const units = await loadUnits();
-    const idx = units.findIndex((u) => u.id === req.params.id);
-    if (idx === -1) {
-      return res.status(404).json({ error: "Unit not found" });
-    }
+    try {
+        const { unitNumber, buildingId, floor, residentId } = req.body;
+        const unit = await Unit.findById(req.params.id);
+        if (!unit) return res.status(404).json({ error: 'Unit not found' });
 
-    const { unitNumber, buildingId, floor, residentId } = req.body;
-    if (unitNumber || buildingId) {
-      const other = units.find(
-        (u) =>
-          u.id !== req.params.id &&
-          u.buildingId === (buildingId || units[idx].buildingId) &&
-          u.unitNumber === (unitNumber || units[idx].unitNumber)
-      );
-      if (other) {
-        return res
-          .status(409)
-          .json({ error: "Another unit with that number exists in the building" });
-      }
-    }
+        if (unitNumber || buildingId) {
+            const dup = await Unit.findOne({
+                _id: { $ne: req.params.id },
+                buildingId: buildingId || unit.buildingId,
+                unitNumber: unitNumber || unit.unitNumber
+            });
+            if (dup) return res.status(409).json({ error: 'Another unit with that number exists in the building' });
+        }
 
-    if (unitNumber !== undefined) units[idx].unitNumber = unitNumber;
-    if (buildingId !== undefined) units[idx].buildingId = buildingId;
-    if (floor !== undefined) units[idx].floor = floor;
-    if (residentId !== undefined) units[idx].residentId = residentId;
+        if (unitNumber !== undefined) unit.unitNumber = unitNumber;
+        if (buildingId !== undefined) unit.buildingId = buildingId;
+        if (floor !== undefined) unit.floor = floor;
+        if (residentId !== undefined) unit.residentId = residentId;
 
-    await saveUnits(units);
-    res.json(units[idx]);
-  } catch (err) {
-    next(err);
-  }
+        await unit.save();
+        res.json(unit);
+    } catch (err) { next(err); }
 }
 
 export async function deleteUnit(req, res, next) {
-  try {
-    const units = await loadUnits();
-    const idx = units.findIndex((u) => u.id === req.params.id);
-    if (idx === -1) {
-      return res.status(404).json({ error: "Unit not found" });
-    }
+    try {
+        const unit = await Unit.findById(req.params.id);
+        if (!unit) return res.status(404).json({ error: 'Unit not found' });
 
-    const workOrders = await readData(PATHS.WORK_ORDERS);
-    const linked = workOrders.find((wo) => wo.unitId === req.params.id);
-    if (linked) {
-      return res
-        .status(400)
-        .json({ error: "Cannot delete unit with existing work orders" });
-    }
+        const linked = await WorkOrder.findOne({ unitId: req.params.id });
+        if (linked) return res.status(400).json({ error: 'Cannot delete unit with existing work orders' });
 
-    units.splice(idx, 1);
-    await saveUnits(units);
-    res.status(204).end();
-  } catch (err) {
-    next(err);
-  }
+        await unit.deleteOne();
+        res.status(204).end();
+    } catch (err) { next(err); }
 }

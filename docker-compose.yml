@@ -1,3 +1,5 @@
+version: "3.9"
+
 services:
   nginx:
     build:
@@ -41,8 +43,11 @@ services:
     expose:
       - "3000"
     depends_on:
-      - mongodb
-      - keycloak
+      mongodb:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+    restart: unless-stopped
     networks:
       - condo-net
 
@@ -58,6 +63,12 @@ services:
       - mongodb_data:/data/db
     networks:
       - condo-net
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
   keycloak:
     build:
@@ -73,6 +84,10 @@ services:
       KC_HTTP_RELATIVE_PATH: /keycloak
     expose:
       - "8080"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
     networks:
       - condo-net
 

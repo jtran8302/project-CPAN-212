@@ -1,173 +1,70 @@
-// seed script — creates sample data in the /data folder
-// run with: npm run seed
-//
-// generates realistic json files with example records so we have
-// something to work with during development and testing
-//
-// covers all 5 resources with enough data to test filters and relationships:
-//   - 6 users (2 residents, 2 managers, 2 technicians)
-//   - 2 buildings (each with a manager)
-//   - 6 units spread across both buildings
-//   - 4 categories
-//   - 5 work orders in various statuses
+import mongoose from 'mongoose';
+import crypto from 'crypto';
 
-import { writeFileSync, mkdirSync } from "fs";
-import { randomUUID } from "crypto";
-import path from "path";
-import { fileURLToPath } from "url";
+const hash = (p) => crypto.createHash('sha256').update(p).digest('hex');
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const dataDir = path.join(__dirname, "..", "data");
+const UserSchema = new mongoose.Schema({ name:String, email:String, password:String, role:String, phone:String, unitId:{ type:mongoose.Schema.Types.ObjectId, default:null }, createdAt:{ type:Date, default:Date.now } });
+const BuildingSchema = new mongoose.Schema({ name:String, address:String, floors:Number, managerId:mongoose.Schema.Types.ObjectId, createdAt:{ type:Date, default:Date.now } });
+const UnitSchema = new mongoose.Schema({ unitNumber:String, buildingId:mongoose.Schema.Types.ObjectId, floor:Number, residentId:{ type:mongoose.Schema.Types.ObjectId, default:null }, createdAt:{ type:Date, default:Date.now } });
+const CategorySchema = new mongoose.Schema({ name:String, description:String, createdAt:{ type:Date, default:Date.now } });
+const WorkOrderSchema = new mongoose.Schema({ title:String, description:String, unitId:mongoose.Schema.Types.ObjectId, residentId:mongoose.Schema.Types.ObjectId, technicianId:{ type:mongoose.Schema.Types.ObjectId, default:null }, status:{ type:String, default:'NEW' }, priority:String, category:String, blockedReason:{ type:String, default:null }, completedAt:{ type:Date, default:null }, createdAt:{ type:Date, default:Date.now } });
 
-mkdirSync(dataDir, { recursive: true });
+const User      = mongoose.models.User      || mongoose.model('User', UserSchema);
+const Building  = mongoose.models.Building  || mongoose.model('Building', BuildingSchema);
+const Unit      = mongoose.models.Unit      || mongoose.model('Unit', UnitSchema);
+const Category  = mongoose.models.Category  || mongoose.model('Category', CategorySchema);
+const WorkOrder = mongoose.models.WorkOrder || mongoose.model('WorkOrder', WorkOrderSchema);
 
-function writeData(filename, data) {
-  writeFileSync(path.join(dataDir, filename), JSON.stringify(data, null, 2));
+export async function seedIfEmpty() {
+    const count = await User.countDocuments();
+    if (count > 0) {
+        console.log('Database already has data — skipping seed');
+        return;
+    }
+
+    console.log('Empty database — seeding...');
+
+    const users = await User.insertMany([
+        { name:'Alice Nguyen',  email:'alice@example.com',  password:hash('password123'), role:'resident',   phone:'416-555-0101' },
+        { name:'David Park',    email:'david@example.com',  password:hash('password123'), role:'resident',   phone:'416-555-0104' },
+        { name:'Bob Martinez',  email:'bob@example.com',    password:hash('password123'), role:'manager',    phone:'416-555-0102' },
+        { name:'Sarah Kim',     email:'sarah@example.com',  password:hash('password123'), role:'manager',    phone:'416-555-0105' },
+        { name:'Carol Chen',    email:'carol@example.com',  password:hash('password123'), role:'technician', phone:'416-555-0103' },
+        { name:'Mike Thompson', email:'mike@example.com',   password:hash('password123'), role:'technician', phone:'416-555-0106' },
+    ]);
+    const [alice, david, bob, sarah, carol, mike] = users;
+
+    const buildings = await Building.insertMany([
+        { name:'Maple Tower',    address:'100 King St W, Toronto, ON', floors:20, managerId:bob._id },
+        { name:'Elm Residences', address:'250 Queen St E, Toronto, ON', floors:12, managerId:sarah._id },
+    ]);
+    const [maple, elm] = buildings;
+
+    const units = await Unit.insertMany([
+        { unitNumber:'101', buildingId:maple._id, floor:1, residentId:alice._id },
+        { unitNumber:'205', buildingId:maple._id, floor:2, residentId:null },
+        { unitNumber:'310', buildingId:maple._id, floor:3, residentId:null },
+        { unitNumber:'102', buildingId:elm._id,   floor:1, residentId:david._id },
+        { unitNumber:'204', buildingId:elm._id,   floor:2, residentId:null },
+        { unitNumber:'308', buildingId:elm._id,   floor:3, residentId:null },
+    ]);
+    const [unit101,,, unit102] = units;
+
+    await Category.insertMany([
+        { name:'plumbing',   description:'Water, pipes, drains, and faucets' },
+        { name:'electrical', description:'Lights, outlets, circuit breakers' },
+        { name:'hvac',       description:'Heating, cooling, and ventilation' },
+        { name:'appliance',  description:'Built-in appliances like stove, fridge' },
+    ]);
+
+    await WorkOrder.insertMany([
+        { title:'Leaking kitchen faucet',  description:'Kitchen faucet dripping nonstop.',     unitId:unit101._id, residentId:alice._id, technicianId:null,     status:'NEW',        priority:'MEDIUM', category:'plumbing' },
+        { title:'Broken hallway light',    description:'Hallway light flickers constantly.',   unitId:unit101._id, residentId:alice._id, technicianId:carol._id, status:'IN_PROCESS', priority:'LOW',    category:'electrical' },
+        { title:'AC unit not cooling',     description:'AC makes noise but blows warm air.',   unitId:unit102._id, residentId:david._id, technicianId:mike._id,  status:'BLOCKED',    priority:'HIGH',   category:'hvac', blockedReason:'Waiting on compressor part.' },
+        { title:'Dishwasher not draining', description:'Standing water after every cycle.',    unitId:unit101._id, residentId:alice._id, technicianId:carol._id, status:'DONE',       priority:'MEDIUM', category:'appliance', completedAt:new Date() },
+        { title:'Water leak from ceiling', description:'Water dripping from bathroom ceiling.',unitId:unit102._id, residentId:david._id, technicianId:null,      status:'NEW',        priority:'URGENT', category:'plumbing' },
+    ]);
+
+    console.log('✅ Seed complete — test accounts (password: password123):');
+    console.log('   alice@example.com (resident) | bob@example.com (manager) | carol@example.com (technician)');
 }
-
-const now = new Date().toISOString();
-const id = () => randomUUID();
-
-// --- users ---
-// 6 users covering all 3 roles
-// password field left out here — will be added in phase 2 via bcrypt hashing
-const users = [
-  // residents — they submit work orders for their units
-  { id: id(), name: "Alice Nguyen",    email: "alice@example.com",   role: "resident",   phone: "416-555-0101", createdAt: now },
-  { id: id(), name: "David Park",      email: "david@example.com",   role: "resident",   phone: "416-555-0104", createdAt: now },
-
-  // managers — they oversee buildings and assign technicians
-  { id: id(), name: "Bob Martinez",    email: "bob@example.com",     role: "manager",    phone: "416-555-0102", createdAt: now },
-  { id: id(), name: "Sarah Kim",       email: "sarah@example.com",   role: "manager",    phone: "416-555-0105", createdAt: now },
-
-  // technicians — they get assigned to fix issues
-  { id: id(), name: "Carol Chen",      email: "carol@example.com",   role: "technician", phone: "416-555-0103", createdAt: now },
-  { id: id(), name: "Mike Thompson",   email: "mike@example.com",    role: "technician", phone: "416-555-0106", createdAt: now },
-];
-
-const [alice, david, bob, sarah, carol, mike] = users;
-
-// --- buildings ---
-// 2 buildings, each assigned to a different manager
-const buildings = [
-  { id: id(), name: "Maple Tower",    address: "100 King St W, Toronto, ON",      floors: 20, managerId: bob.id,   createdAt: now },
-  { id: id(), name: "Elm Residences", address: "250 Queen St E, Toronto, ON",     floors: 12, managerId: sarah.id, createdAt: now },
-];
-
-const [mapleT, elmR] = buildings;
-
-// --- units ---
-// 3 units per building — some occupied, some vacant
-const units = [
-  // maple tower
-  { id: id(), unitNumber: "101", buildingId: mapleT.id, floor: 1,  residentId: alice.id, createdAt: now },
-  { id: id(), unitNumber: "205", buildingId: mapleT.id, floor: 2,  residentId: null,      createdAt: now },
-  { id: id(), unitNumber: "310", buildingId: mapleT.id, floor: 3,  residentId: null,      createdAt: now },
-
-  // elm residences
-  { id: id(), unitNumber: "102", buildingId: elmR.id,   floor: 1,  residentId: david.id,  createdAt: now },
-  { id: id(), unitNumber: "204", buildingId: elmR.id,   floor: 2,  residentId: null,       createdAt: now },
-  { id: id(), unitNumber: "308", buildingId: elmR.id,   floor: 3,  residentId: null,       createdAt: now },
-];
-
-const [unit101, unit205, , unit102] = units;
-
-// --- categories ---
-// 4 maintenance types — covers common condo issues
-const categories = [
-  { id: id(), name: "plumbing",    description: "Water, pipes, drains, and faucets",     createdAt: now },
-  { id: id(), name: "electrical",  description: "Lights, outlets, circuit breakers",      createdAt: now },
-  { id: id(), name: "hvac",        description: "Heating, cooling, and ventilation",      createdAt: now },
-  { id: id(), name: "appliance",   description: "Built-in appliances like stove, fridge", createdAt: now },
-];
-
-// --- work orders ---
-// 5 work orders in different statuses to cover the full lifecycle
-const workOrders = [
-  {
-    // NEW — just submitted, not yet assigned
-    id: id(),
-    title: "Leaking kitchen faucet",
-    description: "The kitchen faucet has been dripping nonstop since yesterday. Water is pooling under the sink.",
-    unitId: unit101.id,
-    residentId: alice.id,
-    technicianId: null,
-    status: "NEW",
-    priority: "MEDIUM",
-    category: "plumbing",
-    completedAt: null,
-    createdAt: now,
-  },
-  {
-    // IN_PROCESS — technician assigned and actively working
-    id: id(),
-    title: "Broken hallway light",
-    description: "The hallway light on floor 1 flickers constantly and sometimes goes completely dark.",
-    unitId: unit101.id,
-    residentId: alice.id,
-    technicianId: carol.id,
-    status: "IN_PROCESS",
-    priority: "LOW",
-    category: "electrical",
-    completedAt: null,
-    createdAt: now,
-  },
-  {
-    // BLOCKED — waiting on parts
-    id: id(),
-    title: "AC unit not cooling",
-    description: "The air conditioning unit makes a loud noise but blows warm air.",
-    unitId: unit102.id,
-    residentId: david.id,
-    technicianId: mike.id,
-    status: "BLOCKED",
-    blockedReason: "Waiting on replacement compressor part — estimated 3-5 business days.",
-    priority: "HIGH",
-    category: "hvac",
-    completedAt: null,
-    createdAt: now,
-  },
-  {
-    // DONE — completed, completedAt is recorded
-    id: id(),
-    title: "Dishwasher not draining",
-    description: "After every cycle the dishwasher has standing water at the bottom.",
-    unitId: unit205.id,
-    residentId: alice.id,
-    technicianId: carol.id,
-    status: "DONE",
-    priority: "MEDIUM",
-    category: "appliance",
-    completedAt: now,
-    createdAt: now,
-  },
-  {
-    // NEW with URGENT priority — to test priority filters
-    id: id(),
-    title: "Water leak from ceiling",
-    description: "Water is actively dripping from the bathroom ceiling. There may be a pipe burst above.",
-    unitId: unit102.id,
-    residentId: david.id,
-    technicianId: null,
-    status: "NEW",
-    priority: "URGENT",
-    category: "plumbing",
-    completedAt: null,
-    createdAt: now,
-  },
-];
-
-// write all data files
-writeData("users.json", users);
-writeData("buildings.json", buildings);
-writeData("units.json", units);
-writeData("categories.json", categories);
-writeData("workOrders.json", workOrders);
-
-console.log("seed complete — sample data created in /data");
-console.log(`  users: ${users.length} (${users.filter(u=>u.role==="resident").length} residents, ${users.filter(u=>u.role==="manager").length} managers, ${users.filter(u=>u.role==="technician").length} technicians)`);
-console.log(`  buildings: ${buildings.length}`);
-console.log(`  units: ${units.length}`);
-console.log(`  categories: ${categories.length}`);
-console.log(`  work orders: ${workOrders.length} (statuses: NEW x2, IN_PROCESS, BLOCKED, DONE)`);
